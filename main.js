@@ -1,7 +1,6 @@
 // main.js
-// Import Firebase + config
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
-import { getFirestore, collection, getDocs, doc, setDoc } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
+import { getFirestore, collection, getDocs, doc, setDoc, Timestamp } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 import { firebaseConfig } from "./config.js";
 
 // Initialize Firebase
@@ -13,33 +12,38 @@ const nisSelect = document.getElementById("nis");
 const namaInput = document.getElementById("nama");
 const kelasInput = document.getElementById("kelas");
 const tanggalInput = document.getElementById("tanggal");
-const jenisInput = document.getElementById("jenis");
+const jenisSelect = document.getElementById("jenis");
 const keteranganInput = document.getElementById("keterangan");
 const form = document.getElementById("izinForm");
 const status = document.getElementById("status");
 
-// Load data siswa dari koleksi "siswa"
+// Load data siswa dari collection "siswa"
 async function loadSiswa() {
-  const querySnapshot = await getDocs(collection(db, "siswa")); // huruf kecil sesuai Firestore
-  querySnapshot.forEach((docSnap) => {
-    const data = docSnap.data();
-    const option = document.createElement("option");
-    option.value = data.nis;        // ambil NIS dari field
-    option.textContent = data.nama;
-    option.dataset.nama = data.nama;
-    option.dataset.kelas = data.kelas;
-    nisSelect.appendChild(option);
-  });
+  try {
+    const snapshot = await getDocs(collection(db, "siswa"));
+    snapshot.forEach(docSnap => {
+      const data = docSnap.data();
+      const option = document.createElement("option");
+      option.value = data.nis;
+      option.textContent = data.nama;
+      option.dataset.nama = data.nama;
+      option.dataset.kelas = data.kelas;
+      nisSelect.appendChild(option);
+    });
+  } catch (err) {
+    status.style.color = "red";
+    status.textContent = "Gagal memuat siswa: " + err.message;
+  }
 }
 
-// Pilih siswa otomatis isi nama & kelas
+// Auto-fill nama & kelas saat pilih NIS
 nisSelect.addEventListener("change", (e) => {
   const selected = e.target.selectedOptions[0];
   namaInput.value = selected.dataset.nama || "";
   kelasInput.value = selected.dataset.kelas || "";
 });
 
-// Submit form ke Firestore
+// Submit form
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
 
@@ -47,35 +51,41 @@ form.addEventListener("submit", async (e) => {
   const nama = namaInput.value;
   const kelas = kelasInput.value;
   const tanggal = tanggalInput.value;
-  const jenis = jenisInput.value;
-  const keterangan = keteranganInput.value;
+  const jenis = jenisSelect.value;
+  const keterangan = keteranganInput.value.trim();
 
-  if (!nis || !tanggal || !jenis || !keterangan) {
+  if (!nis || !nama || !kelas || !tanggal || !jenis || !keterangan) {
     status.style.color = "red";
-    status.textContent = "Harap isi semua data!";
+    status.textContent = "Semua kolom wajib diisi!";
     return;
   }
 
+  const dataSiswa = {
+    nama,
+    nis,
+    kelas,
+    jenis,
+    keterangan,
+    tanggal,
+    timestamp: Timestamp.now()
+  };
+
   try {
-    await setDoc(doc(db, "Izin_Sakit", tanggal, nis), {
-      nama,
-      kelas,
-      jenis,
-      keterangan,
-      tanggal
-    });
+    const docRef = doc(db, "Izin_Sakit", tanggal); // dokumen per tanggal
+    await setDoc(docRef, { [nis]: dataSiswa }, { merge: true }); // merge agar tidak menimpa siswa lain
 
     status.style.color = "green";
     status.textContent = "Data berhasil dikirim!";
     form.reset();
     namaInput.value = "";
     kelasInput.value = "";
-  } catch (error) {
-    console.error(error);
+  } catch (err) {
+    console.error(err);
     status.style.color = "red";
-    status.textContent = "Gagal mengirim data!";
+    status.textContent = "Gagal mengirim data: " + err.message;
   }
 });
 
 // Jalankan load siswa saat halaman dibuka
 loadSiswa();
+
